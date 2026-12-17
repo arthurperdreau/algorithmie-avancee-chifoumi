@@ -34,6 +34,22 @@ async function getCurrentRound(baseUrl, token) {
     return payload.round;
 }
 
+// Récupère tous les signes passés du boss, du plus ancien au plus récent.
+async function getBossHistory(baseUrl, token) {
+    const payload = await apiRequest(baseUrl, '/matches', token);
+    const signes = [];
+    let derniereManche = null;
+
+    // /matches contient une ligne par participant : on garde un seul signe par manche.
+    for (const match of payload.matches) {
+        if (match.round_id !== derniereManche) {
+            signes.push(match.boss_sign);
+            derniereManche = match.round_id;
+        }
+    }
+    return signes;
+}
+
 // Transmet le signe choisi au serveur pour la manche en cours.
 async function submitSign(baseUrl, token, sign) {
     return apiRequest(baseUrl, '/rounds/current/actions', token, {
@@ -42,4 +58,4 @@ async function submitSign(baseUrl, token, sign) {
     });
 }
 
-module.exports = {apiRequest, getCurrentRound, submitSign};
+module.exports = {apiRequest, getCurrentRound, getBossHistory, submitSign};

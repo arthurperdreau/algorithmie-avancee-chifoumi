@@ -6,7 +6,7 @@ const {setTimeout: sleep} = require('node:timers/promises');
 // Charge les variables d'environnement depuis le fichier .env situé à côté du script.
 require('dotenv').config({path: path.join(__dirname, '.env'), quiet: true});
 
-const {getCurrentRound, submitSign} = require('./api');
+const {getCurrentRound, getBossHistory, submitSign} = require('./api');
 const {chooseSign} = require('./strategy');
 
 const API_URL = 'https://chifoumi.formatrice-ia.fr';
@@ -24,6 +24,9 @@ async function run() {
     let lastRoundId = null;
     let lastSign = null;
 
+    // Signes passés du boss, chargés à la première manche puis complétés.
+    let historique = null;
+
     console.log(`Serveur : ${API_URL}`);
 
     while (true) {
@@ -32,8 +35,16 @@ async function run() {
 
             // Ne joue que pendant une manche ouverte et non encore jouée localement.
             if (round.phase === 'open' && round.round_id !== lastRoundId) {
-                // La stratégie reçoit le dernier signe mémorisé.
-                const sign = chooseSign(lastSign);
+                if (historique === null) {
+                    historique = await getBossHistory(API_URL, token);
+                }
+                // Le boss ne se répète jamais : un signe différent est donc un nouveau signe.
+                if (historique.at(-1) !== round.boss_last_sign) {
+                    historique.push(round.boss_last_sign);
+                }
+
+                // La stratégie reçoit mon dernier signe, celui du boss et son historique.
+                const sign = chooseSign(lastSign, round.boss_last_sign, historique);
 
                 await submitSign(API_URL, token, sign);
 

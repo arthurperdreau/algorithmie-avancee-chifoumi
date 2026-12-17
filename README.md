@@ -70,19 +70,70 @@ Les erreurs renvoyées par l'API s'affichent dans le terminal.
 
 Pour arrêter le bot, utilise **Ctrl+C**. Les informations mémorisées localement sont perdues au redémarrage.
 
-## 4. Stratégie
+## 4. Ma stratégie
 
-La fonction `chooseSign`, située dans `strategy.js`, détermine le signe à jouer :
+### L'idée
 
-```js
-function chooseSign(lastSign) {
-    return 'rock';
-}
-```
+Le boss n'a pas le droit de rejouer son dernier signe. Il ne lui reste donc que deux signes possibles, et l'un des deux bat l'autre.
 
-Le paramètre `lastSign` contient le dernier signe accepté par le serveur depuis le lancement du bot. Sa valeur initiale est `null`.
+Je joue le plus fort des deux. Soit le boss joue le plus faible et je gagne, soit il joue le même que moi et je fais égalité. Dans les deux cas, je ne perds pas.
 
-Le bot joue systématiquement pierre. Modifie son algorithme pour respecter les règles du jeu et augmenter ses chances de victoire.
+| Dernier signe du boss | Il peut jouer | Je joue |
+| --- | --- | --- |
+| ciseaux | pierre ou feuille | feuille |
+| feuille | pierre ou ciseaux | pierre |
+| pierre | feuille ou ciseaux | ciseaux |
+
+J'appelle ce choix le « signe sûr ».
+
+### Ne pas rejouer mon dernier signe
+
+Moi non plus, je n'ai pas le droit de rejouer mon dernier signe. La fonction `signePossible` l'enlève de la liste avant de choisir.
+
+En général, ça ne me gêne pas : le dernier signe du boss change à chaque manche, donc mon signe sûr change aussi.
+
+### Les statistiques
+
+Le boss a peut-être des habitudes. La fonction `signeProbableDuBoss` regarde ce qu'il a joué par le passé, juste après le même signe.
+
+Si un signe revient plus de 75 % du temps, sur au moins 10 observations, je joue le signe qui le bat. Sinon, je garde mon signe sûr.
+
+Pourquoi 75 % ? En quittant le signe sûr, je risque de perdre. Par le calcul, ça devient intéressant au-dessus de 2 fois sur 3. J'ai pris un peu plus, pour ne pas confondre une habitude avec un hasard.
+
+### Si je n'ai pas d'information
+
+- Pas d'historique : je joue le signe sûr.
+- Dernier signe du boss inconnu (première manche) : je commence par feuille, si j'ai le droit. Sinon, je joue le premier signe autorisé.
+- Signe sûr interdit : je joue aussi le premier signe autorisé.
+
+### Les informations utilisées
+
+| Information | Où je la trouve |
+| --- | --- |
+| Mon dernier signe | gardé en mémoire par le bot (`lastSign`) |
+| Dernier signe du boss | `GET /rounds/current` (`boss_last_sign`) |
+| Anciens signes du boss | `GET /matches` (`boss_sign`) |
+
+### Les tests
+
+La stratégie a été rejouée sur 81 vraies manches du boss, puis contre des boss simulés sur l'ordinateur.
+
+| Boss | Signe sûr seul | Avec les statistiques |
+| --- | --- | --- |
+| Vrai boss | 46 victoires, 34 égalités, 0 défaite | pareil |
+| Simulé, joue au hasard | 0,50 point par manche | 0,49 point par manche |
+| Simulé, a une habitude 9 fois sur 10 | 0,10 point par manche | 0,61 point par manche |
+
+Contre le vrai boss, les statistiques n'ont rien changé pour l'instant. Je les garde au cas où il prendrait une habitude.
+
+Le seuil de 75 % a été choisi avec ces mêmes 81 manches. Avec un seuil de 2 fois sur 3, le bot réagissait trop vite et perdait 7 points.
+
+### Les limites
+
+- Si je redémarre le bot, il oublie mon dernier signe. Le serveur peut alors refuser mon coup jusqu'à la manche suivante.
+- Si le boss joue toujours dans l'ordre pierre, ciseaux, feuille, je fais toujours égalité, car le signe gagnant est celui que je viens de jouer. Dans l'ordre inverse, je gagne à chaque fois.
+- Si le boss joue au hasard, je ne peux pas gagner plus d'une manche sur deux en moyenne.
+- Au démarrage, si l'historique ne se charge pas, le bot attend et réessaie avant de jouer.
 
 ## Organisation du projet
 
@@ -109,5 +160,3 @@ Adresse du serveur : https://chifoumi.formatrice-ia.fr
 | `GET /leaderboard` | Consulter le classement |
 
 Le client transmet le jeton d'authentification dans l'en-tête HTTP `Authorization`. Le serveur ne révèle le signe du boss ni les choix des autres participants avant la résolution de la manche.
-
-Les données historiques ne sont pas transmises à la fonction `chooseSign`.
